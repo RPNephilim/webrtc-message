@@ -13,17 +13,48 @@ function App() {
   const [dataChannel, setDataChannel] = useState<RTCDataChannel | null>(null);
   const [message, setMessage] = useState<string>('');
   const [receivedMessages, setReceivedMessages] = useState<string[]>([]);
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
 
   
   // Use refs to avoid stale closure
   const connectionRef = useRef<WebSocket | null>(null);
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
   const dataChannelRef = useRef<RTCDataChannel | null>(null);
+  const localVideoRef = useRef<HTMLVideoElement>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const peerIdRef = useRef<string>(null)
+  const targetPeerIdRef = useRef<string>(null)
   
   // Keep refs in sync with state
   useEffect(() => { connectionRef.current = connection; }, [connection]);
   useEffect(() => { peerConnectionRef.current = peerConnection; }, [peerConnection]);
   useEffect(() => { dataChannelRef.current = dataChannel; }, [dataChannel]);
+  useEffect(() => { peerIdRef.current = peerId; }, [peerId]);
+  useEffect(() => { targetPeerIdRef.current = targetPeerId; }, [targetPeerId]);
+  useEffect(() => {
+    if (localVideoRef.current && localStream) {
+      localVideoRef.current.srcObject = localStream;
+    }
+
+    return () => {
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = null;
+      }
+    }
+  }, [localStream]);
+  useEffect(() => {
+    if (remoteVideoRef.current && remoteStream) {
+      remoteVideoRef.current.srcObject = remoteStream;
+    }
+
+    return () => {
+      if (remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = null;
+      }
+    }
+  }, [remoteStream]);
+
   
 
   const signalingServerUrl = 'ws://localhost:8080/signaling';
@@ -71,7 +102,6 @@ function App() {
 
 
   const connectWithPeer = async () => {
-    setTargetPeerId((document.getElementById('connectPeerId') as HTMLInputElement).value);
     const pc = new RTCPeerConnection(configuration);
     setPeerConnection(pc);
 
@@ -92,6 +122,10 @@ function App() {
         setStatus('Peers connected!');
       }
     };
+
+    pc.ontrack = (event) => {
+      setRemoteStream(event.streams[0]);
+    }
     // Create data channel
     const dataChannel = pc.createDataChannel('chat');
     dataChannel.onopen = () => {
@@ -100,7 +134,12 @@ function App() {
     };
     dataChannel.onmessage = (event) => {
       console.log('Received message:', event.data);
-      setReceivedMessages(prevMessages => [...prevMessages, event.data]);
+      if (event.data === 'stream') {
+        console.log('Received stream request');
+        startStream().catch(console.error);
+      } else {
+        setReceivedMessages(prevMessages => [...prevMessages, event.data]);
+      }
     };
 
     // Create an offer
@@ -145,6 +184,10 @@ function App() {
       }
     };
 
+    pc.ontrack = (event) => {
+      setRemoteStream(event.streams[0]);
+    }
+
     pc.ondatachannel = (event) => {
       const dataChannel = event.channel;
       dataChannel.onopen = () => {
@@ -153,7 +196,12 @@ function App() {
       };
       dataChannel.onmessage = (event) => {
         console.log('Received message:', event.data);
-        setReceivedMessages(prevMessages => [...prevMessages, event.data]);
+        if (event.data === 'stream') {
+          console.log('Received stream request');
+          startStream().catch(console.error);
+        } else {
+          setReceivedMessages(prevMessages => [...prevMessages, event.data]);
+        }
       };
     }
 
@@ -207,6 +255,49 @@ function App() {
   }
 
 
+  const requestStream = () => {
+    if (dataChannelRef.current && dataChannelRef.current.readyState === 'open') {
+        dataChannelRef.current.send("stream");
+        console.log('Sent stream request')
+      } else {
+        console.error('Data channel is not open');
+      }
+  }
+
+  const startStream = async () => {
+    const displayMediaOptions = {
+    audio: true,
+    video: {
+      width: 800,
+      height: 600,
+      frameRate: 60
+    }
+  };
+    const stream = await navigator.mediaDevices.getDisplayMedia(displayMediaOptions);
+    console.log('User media selected');
+    
+    stream.getTracks().forEach(track => {
+      peerConnectionRef.current!.addTrack(track, stream);
+    })
+
+    const offer = await peerConnectionRef.current!.createOffer();
+    await peerConnectionRef.current?.setLocalDescription(offer);
+    console.log(`peerId: ${peerIdRef.current}, targetPeerId: ${targetPeerIdRef.current}`)
+
+    if (connectionRef.current) {
+      const payload = {
+        type: 'offer',
+        from: peerIdRef.current,
+        to: targetPeerIdRef.current,
+        data: offer
+      }
+      connectionRef.current.send(JSON.stringify(payload));
+      console.log('Sent renegotiation offer')
+    }
+
+    setLocalStream(stream);
+  }
+
   useEffect(() => {
     console.log('Attempting to connect to signaling server...');
     connect();
@@ -235,6 +326,11 @@ function App() {
             ))}
           </ul>
         </div>
+        <div className='video-stream-div'>
+          <h3>Remote Stream</h3>
+          <video ref={remoteVideoRef} width={320} height={240} autoPlay/>
+        </div>
+        <button id='requestStream' onClick={requestStream}>Get Remote Stream</button>
       </div>
     </>
   )
