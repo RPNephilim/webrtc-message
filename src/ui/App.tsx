@@ -124,6 +124,7 @@ function App() {
     };
 
     pc.ontrack = (event) => {
+      console.log('🎥 [connectWithPeer] Received remote track:', event.track.kind, 'from stream:', event.streams[0].id);
       setRemoteStream(event.streams[0]);
     }
     // Create data channel
@@ -133,9 +134,9 @@ function App() {
       setDataChannel(dataChannel);
     };
     dataChannel.onmessage = (event) => {
-      console.log('Received message:', event.data);
+      console.log('[Initiator] Received message:', event.data);
       if (event.data === 'stream') {
-        console.log('Received stream request');
+        console.log('[Initiator] Received stream request - starting stream');
         startStream().catch(console.error);
       } else {
         setReceivedMessages(prevMessages => [...prevMessages, event.data]);
@@ -160,6 +161,33 @@ function App() {
 
   const handleOffer = async (message: any) => {
     console.log('Received offer:', message.data);
+
+    // Check if this is a renegotiation (we already have a peer connection)
+    if (peerConnectionRef.current && peerConnectionRef.current.signalingState !== 'closed') {
+      console.log('Handling renegotiation offer');
+      
+      await peerConnectionRef.current.setRemoteDescription(new RTCSessionDescription(message.data));
+      const answer = await peerConnectionRef.current.createAnswer();
+      await peerConnectionRef.current.setLocalDescription(answer);
+
+      if (connectionRef.current) {
+        const response = {
+          type: 'answer',
+          from: peerId,
+          to: message.from,
+          data: answer
+        };
+        connectionRef.current.send(JSON.stringify(response));
+        console.log('Sent renegotiation answer');
+      }
+      return;
+    }
+
+    // Initial offer - create new peer connection
+    console.log('Handling initial offer');
+
+    // Set the target peer ID to the peer who sent the offer
+    setTargetPeerId(message.from);
 
     const pc = new RTCPeerConnection(configuration);
     setPeerConnection(pc);
@@ -195,9 +223,9 @@ function App() {
         setDataChannel(dataChannel);
       };
       dataChannel.onmessage = (event) => {
-        console.log('Received message:', event.data);
+        console.log('[Responder] Received message:', event.data);
         if (event.data === 'stream') {
-          console.log('Received stream request');
+          console.log('[Responder] Received stream request - starting stream');
           startStream().catch(console.error);
         } else {
           setReceivedMessages(prevMessages => [...prevMessages, event.data]);
