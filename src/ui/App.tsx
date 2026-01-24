@@ -57,7 +57,7 @@ function App() {
 
   
 
-  const signalingServerUrl = 'ws://localhost:8080/signaling';
+  const signalingServerUrl = 'ws://localhost:1111/signaling';
   const configuration = {
     'iceServers': []
   };
@@ -170,6 +170,7 @@ function App() {
       const answer = await peerConnectionRef.current.createAnswer();
       await peerConnectionRef.current.setLocalDescription(answer);
 
+      console.log(`peerId: ${peerId}, ${message.to}, ${message.from}`)
       if (connectionRef.current) {
         const response = {
           type: 'answer',
@@ -296,8 +297,8 @@ function App() {
     const displayMediaOptions = {
     audio: true,
     video: {
-      width: 800,
-      height: 600,
+      width: 1920,
+      height: 1080,
       frameRate: 60
     }
   };

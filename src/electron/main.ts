@@ -11,7 +11,7 @@ app.on('ready', () => {
   const mainWindow = new BrowserWindow(configuration);
 
   session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
-    desktopCapturer.getSources({ types: ['window'] }).then((sources) => {
+    desktopCapturer.getSources({ types: ['screen'] }).then((sources) => {
       // Grant access to the first screen found.
       callback({ video: sources[0], audio: 'loopback' })
     })
@@ -19,7 +19,7 @@ app.on('ready', () => {
     // Note: this is currently experimental. If the system picker
     // is available, it will be used and the media request handler
     // will not be invoked.
-  }, { useSystemPicker: true })
+  })
 
   mainWindow.loadFile(path.join(app.getAppPath(), '/dist-react/index.html'));
 });
