@@ -1,5 +1,6 @@
 import { app, BrowserWindow, desktopCapturer, session} from 'electron'
 import path from 'path'
+import { use } from 'react';
 
 type test = string;
 
@@ -19,7 +20,7 @@ app.on('ready', () => {
     // Note: this is currently experimental. If the system picker
     // is available, it will be used and the media request handler
     // will not be invoked.
-  })
+  }, { useSystemPicker: true });
 
   mainWindow.loadFile(path.join(app.getAppPath(), '/dist-react/index.html'));
 });

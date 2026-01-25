@@ -133,6 +133,12 @@ function App() {
       console.log('Data channel is open');
       setDataChannel(dataChannel);
     };
+    dataChannel.onclose = () => {
+      console.warn('⚠️ Data channel CLOSED');
+    };
+    dataChannel.onerror = (error) => {
+      console.error('❌ Data channel ERROR:', error);
+    };
     dataChannel.onmessage = (event) => {
       console.log('[Initiator] Received message:', event.data);
       if (event.data === 'stream') {
@@ -166,9 +172,27 @@ function App() {
     if (peerConnectionRef.current && peerConnectionRef.current.signalingState !== 'closed') {
       console.log('Handling renegotiation offer');
       
+      // Check data channel state before renegotiation
+      if (dataChannelRef.current) {
+        console.log('Data channel state BEFORE renegotiation:', {
+          readyState: dataChannelRef.current.readyState,
+          label: dataChannelRef.current.label
+        });
+      }
+      
       await peerConnectionRef.current.setRemoteDescription(new RTCSessionDescription(message.data));
       const answer = await peerConnectionRef.current.createAnswer();
       await peerConnectionRef.current.setLocalDescription(answer);
+
+      // Check data channel state after renegotiation
+      if (dataChannelRef.current) {
+        console.log('Data channel state AFTER renegotiation:', {
+          readyState: dataChannelRef.current.readyState,
+          label: dataChannelRef.current.label
+        });
+      } else {
+        console.warn('⚠️ Data channel is NULL after renegotiation!');
+      }
 
       console.log(`peerId: ${peerId}, ${message.to}, ${message.from}`)
       if (connectionRef.current) {
@@ -222,6 +246,12 @@ function App() {
       dataChannel.onopen = () => {
         console.log('Data channel is open');
         setDataChannel(dataChannel);
+      };
+      dataChannel.onclose = () => {
+        console.warn('⚠️ Data channel CLOSED');
+      };
+      dataChannel.onerror = (error) => {
+        console.error('❌ Data channel ERROR:', error);
       };
       dataChannel.onmessage = (event) => {
         console.log('[Responder] Received message:', event.data);
@@ -297,16 +327,29 @@ function App() {
     const displayMediaOptions = {
     audio: true,
     video: {
-      width: 1920,
-      height: 1080,
-      frameRate: 60
+      width: { ideal: 1920 },
+      height: { ideal: 1080 },
+      frameRate: { ideal: 60, max: 60 }
     }
   };
     const stream = await navigator.mediaDevices.getDisplayMedia(displayMediaOptions);
     console.log('User media selected');
     
+    // Add tracks with encoding parameters for better quality
     stream.getTracks().forEach(track => {
-      peerConnectionRef.current!.addTrack(track, stream);
+      const sender = peerConnectionRef.current!.addTrack(track, stream);
+      
+      // Configure encoding parameters for video tracks
+      if (track.kind === 'video') {
+        const params = sender.getParameters();
+        if (!params.encodings) {
+          params.encodings = [{}];
+        }
+        // Set high bitrate for smooth 1080p60 - adjust based on network
+        params.encodings[0].maxBitrate = 8000000; // 8 Mbps
+        params.encodings[0].maxFramerate = 60;
+        sender.setParameters(params).catch(err => console.error('Error setting encoding params:', err));
+      }
     })
 
     const offer = await peerConnectionRef.current!.createOffer();
