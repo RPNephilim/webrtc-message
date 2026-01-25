@@ -57,7 +57,7 @@ function App() {
 
   
 
-  const signalingServerUrl = 'ws://localhost:1111/signaling';
+  const signalingServerUrl = 'ws://192.168.1.13:1111/signaling';
   const configuration = {
     'iceServers': []
   };
@@ -86,6 +86,9 @@ function App() {
         await handleAnswer(response);
       } else if (response.type === 'ice-candidate') {
         await handleIceCandidate(response);
+      } else if (response.type === 'peer-registered') {
+        console.log("Successfully registered Peer!!!");
+        setStatus("Registered")
       }
     };
     ws.onerror = (error) => {
@@ -99,7 +102,18 @@ function App() {
     
   }
 
-
+  const registerPeer = () => {
+    if (connectionRef.current && peerIdRef.current) {
+      const registerMessage = {
+        type: "register",
+        from: peerIdRef.current
+      }
+      connectionRef.current.send(JSON.stringify(registerMessage));
+      console.log("Sent registration request");
+    } else {
+      console.log("Error registering peer!!!")
+    }
+  }
 
   const connectWithPeer = async () => {
     const pc = new RTCPeerConnection(configuration);
@@ -327,9 +341,10 @@ function App() {
     const displayMediaOptions = {
     audio: true,
     video: {
-      width: { ideal: 1920 },
-      height: { ideal: 1080 },
-      frameRate: { ideal: 60, max: 60 }
+      width: { ideal: 1366 },
+      height: { ideal: 768 },
+      frameRate: { ideal: 60, max: 60 },
+      latency: 0
     }
   };
     const stream = await navigator.mediaDevices.getDisplayMedia(displayMediaOptions);
@@ -341,12 +356,14 @@ function App() {
       
       // Configure encoding parameters for video tracks
       if (track.kind === 'video') {
+
+        (track as any).contentHint = 'motion'
         const params = sender.getParameters();
         if (!params.encodings) {
           params.encodings = [{}];
         }
         // Set high bitrate for smooth 1080p60 - adjust based on network
-        params.encodings[0].maxBitrate = 8000000; // 8 Mbps
+        params.encodings[0].maxBitrate = 35000000; // 8 Mbps
         params.encodings[0].maxFramerate = 60;
         sender.setParameters(params).catch(err => console.error('Error setting encoding params:', err));
       }
@@ -381,8 +398,10 @@ function App() {
     <>
       <div className='conn-div'>
         <h2>{status}</h2>
-        {peerId && <p>Peer ID: {peerId}</p>}
-        <input type='text' id="connectPeerId" onChange={(e) => setTargetPeerId(e.target.value)} placeholder="Enter peer ID to connect"/>
+        <input type='text' id='peerId' onChange={(e) => setPeerId(e.target.value)} placeholder='Enter your ID'/>
+        <button id='registerButton' onClick={registerPeer}>Register</button>
+        {peerIdRef.current && <p>Peer Id: {peerIdRef.current}</p>}
+        <input type='text' id="connectPeerId" onChange={(e) => setTargetPeerId(e.target.value)} placeholder="Enter peer's ID to connect"/>
         <button id="connectButton" onClick={connectWithPeer}>
           Connect
         </button>
@@ -400,7 +419,7 @@ function App() {
         </div>
         <div className='video-stream-div'>
           <h3>Remote Stream</h3>
-          <video ref={remoteVideoRef} width={320} height={240} autoPlay/>
+          <video ref={remoteVideoRef} width={480} height={360} autoPlay playsInline/>
         </div>
         <button id='requestStream' onClick={requestStream}>Get Remote Stream</button>
       </div>

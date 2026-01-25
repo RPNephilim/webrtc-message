@@ -6,8 +6,8 @@ type test = string;
 
 app.on('ready', () => {
   const configuration = {
-    width: 600,
-    height: 900,
+    width: 1920,
+    height: 1080,
   }
   const mainWindow = new BrowserWindow(configuration);
 
