@@ -419,7 +419,7 @@ function App() {
         </div>
         <div className='video-stream-div'>
           <h3>Remote Stream</h3>
-          <video ref={remoteVideoRef} width={480} height={360} autoPlay playsInline/>
+          <video ref={remoteVideoRef} width={480} height={360} autoPlay playsInline controls/>
         </div>
         <button id='requestStream' onClick={requestStream}>Get Remote Stream</button>
       </div>
